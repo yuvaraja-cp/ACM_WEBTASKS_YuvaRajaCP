@@ -1,0 +1,50 @@
+export const CATEGORIES = [
+  'Electronics',
+  'Cables & Adapters',
+  'Components',
+  'Tools & Lab',
+  'Stationery',
+];
+
+export const INITIAL_INVENTORY = [
+  {
+    id: 'item-101',
+    sku: 'ELEC-101',
+    name: 'Arduino Uno R3 Kit',
+    category: 'Electronics',
+    location: 'Rack A1',
+    quantity: 18,
+    reorderLevel: 5,
+    unitPrice: 650,
+  },
+  {
+    id: 'item-102',
+    sku: 'CBL-204',
+    name: 'USB-C Braided Cable (1.5m)',
+    category: 'Cables & Adapters',
+    location: 'Bin B2',
+    quantity: 4,
+    reorderLevel: 8,
+    unitPrice: 220,
+  },
+  {
+    id: 'item-103',
+    sku: 'CMP-309',
+    name: '10k Ohm Resistor Pack (100 pcs)',
+    category: 'Components',
+    location: 'Drawer C1',
+    quantity: 0,
+    reorderLevel: 6,
+    unitPrice: 120,
+  },
+  {
+    id: 'item-104',
+    sku: 'TLS-412',
+    name: 'Digital Multimeter',
+    category: 'Tools & Lab',
+    location: 'Shelf D3',
+    quantity: 9,
+    reorderLevel: 3,
+    unitPrice: 1150,
+  },
+];
