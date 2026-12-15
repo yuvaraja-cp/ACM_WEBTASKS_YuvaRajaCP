@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CATEGORIES, INITIAL_INVENTORY } from './data/initialInventory';
+import { CATEGORIES } from './data/initialInventory';
+import {
+  createItem,
+  deleteItem,
+  fetchItems,
+  updateItem,
+} from './api/itemsApi';
 import DashboardSummary from './components/DashboardSummary';
 import FilterBar from './components/FilterBar';
 import InventoryTable from './components/InventoryTable';
 import ItemFormModal from './components/ItemFormModal';
-
-const STORAGE_KEY = 'stock_room_manager_items_v1';
 
 function getItemStatus(item) {
   const qty = Number(item.quantity);
@@ -16,15 +20,8 @@ function getItemStatus(item) {
 }
 
 export default function App() {
-  const [items, setItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : INITIAL_INVENTORY;
-    } catch {
-      return INITIAL_INVENTORY;
-    }
-  });
-
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -32,17 +29,25 @@ export default function App() {
   const [editingItem, setEditingItem] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch {
-      // Ignore storage quota errors in restricted browser modes
-    }
-  }, [items]);
-
   function notify(message, type = 'success') {
     setFeedback({ message, type });
   }
+
+  async function loadInventory() {
+    try {
+      setLoading(true);
+      const data = await fetchItems();
+      setItems(data);
+    } catch (err) {
+      notify(err.message || 'Could not connect to backend server.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadInventory();
+  }, []);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -78,47 +83,56 @@ export default function App() {
     setEditingItem(null);
   }
 
-  function handleSaveItem(payload) {
-    if (editingItem) {
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === editingItem.id ? { ...item, ...payload } : item
-        )
-      );
-      notify(`Updated "${payload.name}" (${payload.sku}).`);
-    } else {
-      const newItem = {
-        id: `item-${Date.now()}`,
-        ...payload,
-      };
-      setItems((prev) => [newItem, ...prev]);
-      notify(`Added "${payload.name}" (${payload.sku}) to stock room.`);
+  async function handleSaveItem(payload) {
+    try {
+      if (editingItem) {
+        const updated = await updateItem(editingItem.id, payload);
+        setItems((prev) =>
+          prev.map((item) => (item.id === editingItem.id ? updated : item))
+        );
+        notify(`Updated "${updated.name}" (${updated.sku}).`);
+      } else {
+        const created = await createItem(payload);
+        setItems((prev) => [created, ...prev]);
+        notify(`Added "${created.name}" (${created.sku}) to database.`);
+      }
+      handleCloseModal();
+    } catch (err) {
+      notify(err.message || 'Failed to save item.', 'error');
     }
-    handleCloseModal();
   }
 
-  function handleAdjustQuantity(id, delta) {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const nextQty = Math.max(0, Number(item.quantity) + delta);
-        return { ...item, quantity: nextQty };
-      })
+  async function handleAdjustQuantity(id, delta) {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    const nextQty = Math.max(0, Number(target.quantity) + delta);
+
+    try {
+      const updated = await updateItem(id, {
+        ...target,
+        quantity: nextQty,
+      });
+      setItems((prev) =>
+        prev.map((item) => (item.id === id ? updated : item))
+      );
+    } catch (err) {
+      notify(err.message || 'Failed to update stock quantity.', 'error');
+    }
+  }
+
+  async function handleDeleteItem(item) {
+    const confirmed = window.confirm(
+      `Delete "${item.name}" (${item.sku}) from database?`
     );
-  }
-
-  function handleDeleteItem(item) {
-    const confirmed = window.confirm(`Delete "${item.name}" (${item.sku}) from inventory?`);
     if (!confirmed) return;
-    setItems((prev) => prev.filter((entry) => entry.id !== item.id));
-    notify(`Removed "${item.name}" (${item.sku}).`, 'info');
-  }
 
-  function handleResetDemoData() {
-    const confirmed = window.confirm('Reset inventory back to default sample items?');
-    if (!confirmed) return;
-    setItems(INITIAL_INVENTORY);
-    notify('Restored sample stock room items.', 'info');
+    try {
+      await deleteItem(item.id);
+      setItems((prev) => prev.filter((entry) => entry.id !== item.id));
+      notify(`Removed "${item.name}" (${item.sku}).`, 'info');
+    } catch (err) {
+      notify(err.message || 'Failed to delete item.', 'error');
+    }
   }
 
   return (
@@ -126,14 +140,16 @@ export default function App() {
       <header className="app-header">
         <div>
           <h1>Stock Room Manager</h1>
-          <p className="subtitle">Track stock levels, reorder alerts, and storage locations</p>
+          <p className="subtitle">
+            Track stock levels, reorder alerts, and storage locations
+          </p>
         </div>
         <button
           type="button"
           className="btn btn-ghost"
-          onClick={handleResetDemoData}
+          onClick={loadInventory}
         >
-          Reset Sample Data
+          Refresh Stock
         </button>
       </header>
 
@@ -165,12 +181,18 @@ export default function App() {
           onOpenAddModal={handleOpenAddModal}
         />
 
-        <InventoryTable
-          items={filteredItems}
-          onAdjustQuantity={handleAdjustQuantity}
-          onEdit={handleOpenEditModal}
-          onDelete={handleDeleteItem}
-        />
+        {loading ? (
+          <div className="empty-state">
+            <p>Loading inventory from database...</p>
+          </div>
+        ) : (
+          <InventoryTable
+            items={filteredItems}
+            onAdjustQuantity={handleAdjustQuantity}
+            onEdit={handleOpenEditModal}
+            onDelete={handleDeleteItem}
+          />
+        )}
       </main>
 
       <ItemFormModal

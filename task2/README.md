@@ -20,4 +20,4 @@ A React + Vite inventory and stock room management web application built for the
 3. Start the development server: `npm run dev`
 
 ## Live Deployment
-- Frontend URL: `http://localhost:5173/`
+- Frontend URL: `https://acm-webtasks-yuva-raja-cp.vercel.app/`
