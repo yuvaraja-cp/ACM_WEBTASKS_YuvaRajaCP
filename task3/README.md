@@ -20,4 +20,4 @@ Node.js, Express, and PostgreSQL REST API for the Stock Room Manager application
 - `DELETE /api/items/:id` — Delete an item by ID.
 
 ## Deployment
-- Backend URL: `[YOUR_BACKEND_URL]`
+- Backend URL: `https://acm-webtasks-yuvarajacp.onrender.com`
